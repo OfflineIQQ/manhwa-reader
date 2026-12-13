@@ -12,7 +12,6 @@
     :root {
       --bg: #121212;
       --card: #181818;
-      --card-hover: #202020;
       --border: #2a2a2a;
       --text: #f4f4f5;
       --muted: #a1a1aa;
@@ -24,7 +23,6 @@
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparent; }
     body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 70px; }
 
-    /* Lock Screen */
     .lock-screen {
       position: fixed; inset: 0; background: #0d0d0d; z-index: 9999;
       display: flex; align-items: center; justify-content: center; padding: 20px;
@@ -44,10 +42,8 @@
       width: 100%; background: var(--red-badge); color: #fff; border: none;
       padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer;
     }
-    .btn-primary:active { opacity: 0.85; }
     .err-msg { color: #f87171; font-size: 13px; margin-top: 10px; min-height: 18px; }
 
-    /* Header & Search */
     header {
       position: sticky; top: 0; z-index: 100; background: rgba(18,18,18,0.95);
       backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); padding: 12px 14px;
@@ -63,7 +59,6 @@
       width: 100%; background: #1c1c1e; border: 1px solid #2e2e32; color: #fff;
       padding: 9px 36px 9px 12px; border-radius: 10px; font-size: 14px; outline: none;
     }
-    .search-inp:focus { border-color: #52525b; }
     .search-ico { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 
     .tabs { display: flex; gap: 6px; }
@@ -73,7 +68,6 @@
     }
     .tab.active { background: #27272a; color: #fff; border-color: #3f3f46; }
 
-    /* Container & Manhwa Cards (Matching Screenshot) */
     .container { max-width: 680px; margin: 0 auto; padding: 8px 12px; }
     .manhwa-card {
       display: flex; flex-direction: row; align-items: flex-start; gap: 14px;
@@ -116,14 +110,13 @@
     .ch-row:active { background: #242428; }
     .badge-new {
       background: var(--red-badge); color: #fff; font-size: 11px; font-weight: 800;
-      padding: 1px 8px; border-radius: 4px; letter-spacing: 0.2px;
+      padding: 1px 8px; border-radius: 4px;
     }
     .ch-label { font-size: 14px; font-weight: 700; color: #e4e4e7; }
     .eye-icon { width: 18px; height: 18px; flex-shrink: 0; }
     .eye-unwatched { color: var(--red); }
     .eye-watched { color: var(--green); }
 
-    /* History List */
     .hist-item {
       background: var(--card); border: 1px solid var(--border); border-radius: 10px;
       padding: 12px 14px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -132,7 +125,6 @@
     .hist-sub { font-size: 12.5px; color: var(--green); font-weight: 700; margin-top: 2px; }
     .hist-time { font-size: 11.5px; color: var(--muted); margin-top: 2px; direction: ltr; text-align: right; }
 
-    /* Modals (All Chapters & Reader) */
     .modal {
       position: fixed; inset: 0; background: #101010; z-index: 500;
       display: none; flex-direction: column;
@@ -146,7 +138,6 @@
     .reader-pages { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; }
     .reader-pages img { width: 100%; height: auto; display: block; }
 
-    /* Scroll Top Button (Matching Screenshot) */
     .scroll-top {
       position: fixed; bottom: 18px; right: 18px; width: 40px; height: 40px;
       border-radius: 8px; background: var(--red-badge); color: #fff; border: none;
@@ -159,7 +150,6 @@
 </head>
 <body>
 
-  <!-- Private Lock Screen -->
   <div id="lockScreen" class="lock-screen">
     <div class="lock-box">
       <div style="font-size:34px;margin-bottom:8px;">🔒</div>
@@ -175,7 +165,6 @@
     </div>
   </div>
 
-  <!-- Main App -->
   <header>
     <div class="top-bar">
       <div class="brand">📚 مكتبتي الخاصة</div>
@@ -201,7 +190,6 @@
 
   <button class="scroll-top" onclick="window.scrollTo({top:0,behavior:'smooth'})">↑</button>
 
-  <!-- All Chapters Modal -->
   <div id="chaptersModal" class="modal">
     <div class="modal-head">
       <div id="modalSeriesTitle" style="font-weight:800;font-size:15px;">كل الفصول</div>
@@ -210,14 +198,13 @@
     <div id="modalChaptersList" class="modal-body container"></div>
   </div>
 
-  <!-- Chapter Reader Modal -->
   <div id="readerModal" class="modal">
     <div class="modal-head">
       <div id="readerTitle" style="font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">قراءة الفصل</div>
       <button class="icon-btn" onclick="closeReader()">✕ رجوع</button>
     </div>
     <div id="readerBody" class="modal-body" style="padding:0;background:#000;">
-      <div id="readerStatus" class="loader">جاري فك ضغط وتحميل صفحات WebP...</div>
+      <div id="readerStatus" class="loader">جاري فك ضغط وتحميل صفحات الفصل...</div>
       <div id="readerPages" class="reader-pages"></div>
     </div>
   </div>
@@ -418,8 +405,6 @@
     let list = [...(libraryData.series || [])];
     if (currentTab === "pinned") list = list.filter(s => s.pinned);
     if (q) list = list.filter(s => s.title.toLowerCase().includes(q));
-
-    // Pinned first, then most recently updated
     list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
 
     if (!list.length) {
@@ -438,7 +423,7 @@
           <span class="ch-label">الفصل رقم ${c.num_str}</span>
           ${c.watched ? EYE_GREEN_SVG : EYE_RED_SVG}
         </div>
-      `).join("") : `<div style="font-size:12.5px;color:#71717a;text-align:left;">⏳ جاري سحب وترجمة الفصل 1...</div>`;
+      `).join("") : `<div style="font-size:12.5px;color:#71717a;text-align:left;">⏳ جاري سحب وترجمة الفصول...</div>`;
 
       setTimeout(() => loadCoverBlob(s.cover, imgId), 10);
 
@@ -467,7 +452,7 @@
     const s = (libraryData.series || []).find(x => x.id === seriesId);
     if (!s) return;
     document.getElementById("modalSeriesTitle").textContent = s.title;
-    const chs = [...(s.chapters || [])].sort((a, b) => a.num - b.num); // من 1 إلى آخر فصل
+    const chs = [...(s.chapters || [])].sort((a, b) => a.num - b.num);
     const box = document.getElementById("modalChaptersList");
     if (!chs.length) {
       box.innerHTML = `<div class="empty-state">لم يكتمل رفع أي فصل بعد.</div>`;
@@ -518,11 +503,10 @@
     const statusEl = document.getElementById("readerStatus");
     const pagesEl = document.getElementById("readerPages");
     statusEl.style.display = "block";
-    statusEl.textContent = "⏳ جاري فك التشفير وتحميل صفحات الفصل...";
+    statusEl.textContent = "⏳ جاري تحميل صفحات الفصل المترجمة...";
     pagesEl.innerHTML = "";
     document.getElementById("readerModal").classList.add("open");
 
-    // Mark as watched (Red Eye -> Green Eye) & Add to History immediately
     const watchTime = getBaghdadTimeStr();
     saveLibraryRemote(lib => {
       const targetS = (lib.series || []).find(x => x.id === seriesId);
@@ -544,17 +528,13 @@
       if (lib.history.length > 200) lib.history = lib.history.slice(0, 200);
     });
 
-    if (!ch.asset_id) {
-      statusEl.textContent = "✅ تم تسجيل المشاهدة. هذا الفصل متوفر كملف CBZ في قناتك الخاصة بالتليكرام.";
-      return;
-    }
+    const fpath = ch.file_path || `chapters/${seriesId}/ch_${ch.num_str}.cbz`;
 
     try {
-      const tok = localStorage.getItem("mh_token");
-      const resp = await fetch(`${API_BASE}/releases/assets/${ch.asset_id}`, {
-        headers: { "Authorization": `Bearer ${tok}`, "Accept": "application/octet-stream" }
+      const resp = await fetch(`${API_BASE}/contents/${fpath}`, {
+        headers: getHeaders(true)
       });
-      if (!resp.ok) throw new Error("تعذر تحميل ملف الفصل");
+      if (!resp.ok) throw new Error("الفصل قيد التجهيز في الدورة الحالية");
       const buf = await resp.arrayBuffer();
       const zip = await JSZip.loadAsync(buf);
       const names = Object.keys(zip.files).filter(n => !zip.files[n].dir).sort();
@@ -570,7 +550,7 @@
         pagesEl.appendChild(img);
       }
     } catch (e) {
-      statusEl.textContent = "⚠️ تعذر فتح الصفحات مباشرة، يمكنك قراءة الملف من قناتك بالتليكرام.";
+      statusEl.textContent = `⏳ ${e.message}، انتظر انتهاء التشغيل الحالي في GitHub ثم أعد فتح الفصل.`;
     }
   }
 
