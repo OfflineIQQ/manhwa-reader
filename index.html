@@ -140,7 +140,6 @@
     }
     .history-item:hover { background: var(--card-hover); }
 
-    /* نافذة الإشعارات */
     #notif-modal {
       display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75);
       z-index: 950; align-items: center; justify-content: center; padding: 16px;
@@ -165,7 +164,6 @@
     .notif-body { font-size: 0.83rem; color: var(--muted); margin-bottom: 5px; }
     .notif-time { font-size: 0.74rem; color: var(--primary); direction: ltr; text-align: left; }
 
-    /* القارئ المباشر */
     #reader-modal {
       display: none; position: fixed; inset: 0; background: #050608; z-index: 1000;
       overflow-y: auto; flex-direction: column;
@@ -190,18 +188,17 @@
 </head>
 <body>
 
-  <!-- شاشة تسجيل الدخول -->
+  <!-- شاشة الدخول: الصق مفتاح القراءة (يُحفظ على جهازك فقط) -->
   <div id="login-screen">
     <div class="login-box">
       <h1>🔒 مكتبة المانهوا الخاصة</h1>
-      <p>أدخل كلمة المرور للوصول إلى مكتبتك وسجل القراءة</p>
-      <input type="password" id="pass-input" placeholder="كلمة المرور..." onkeydown="if(event.key==='Enter') unlockApp()" />
+      <p>الصق مفتاح القراءة (Token). يُحفظ على جهازك فقط ولا يظهر بالكود.</p>
+      <input type="password" id="pass-input" placeholder="github_pat_..." autocomplete="off" onkeydown="if(event.key==='Enter') unlockApp()" />
       <button class="btn-primary" onclick="unlockApp()">دخول</button>
       <div class="err-msg" id="login-err"></div>
     </div>
   </div>
 
-  <!-- الواجهة الرئيسية -->
   <div id="app-screen">
     <header>
       <h2>📚 مكتبتي الخاصة</h2>
@@ -210,7 +207,7 @@
           🔔 الإشعارات <span class="notif-badge" id="notif-badge">0</span>
         </button>
         <button class="btn-sm" onclick="loadLibraryData()">🔄 تحديث</button>
-        <button class="btn-sm" onclick="lockApp()">🔒 قفل</button>
+        <button class="btn-sm" onclick="lockApp()">🔒 خروج</button>
       </div>
     </header>
 
@@ -225,7 +222,6 @@
     <div id="content-area"></div>
   </div>
 
-  <!-- نافذة الإشعارات (حد أقصى 20 إشعار) -->
   <div id="notif-modal" onclick="if(event.target.id==='notif-modal') closeNotifications()">
     <div class="notif-panel">
       <div class="notif-head">
@@ -236,7 +232,6 @@
     </div>
   </div>
 
-  <!-- نافذة القراءة المباشرة -->
   <div id="reader-modal">
     <div class="reader-bar">
       <button class="btn-sm" onclick="closeReader()">✕ إغلاق</button>
@@ -249,46 +244,85 @@
   <button id="scroll-top-btn" onclick="window.scrollTo({top:0,behavior:'smooth'})">↑</button>
 
   <script>
-    const PASS_HASH = "31572abcf63e231a588a41e872ed6347f8fe3726c2d6e9d5952b3aa4247fb629";
-    const DATA_REPO_RAW = "https://raw.githubusercontent.com/OfflineIQQ/manhwa-agent/main";
+    // المستودع الخاص الذي فيه البيانات. لا توجد أسرار هنا: المفتاح يكتبه المستخدم ويبقى بجهازه.
+    const REPO = "OfflineIQQ/manhwa-agent";
+    const API = "https://api.github.com/repos/" + REPO + "/contents/";
 
+    let TOKEN = localStorage.getItem("manhwa_token") || "";
     let libraryData = { series: [], history: [], notifications: [] };
     let currentTab = "all";
     let localWatched = JSON.parse(localStorage.getItem("manhwa_watched") || "{}");
     let localPinned = JSON.parse(localStorage.getItem("manhwa_pinned") || "{}");
     let localHistory = JSON.parse(localStorage.getItem("manhwa_history") || "[]");
     let seenNotifIds = JSON.parse(localStorage.getItem("manhwa_seen_notifs") || "[]");
+    const coverCache = {};
 
-    async function sha256(str) {
-      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
-      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+      });
+    }
+    function jsq(s) {
+      return String(s == null ? "" : s).replace(/['"\\<>&]/g, "");
+    }
+
+    function ghFetch(path) {
+      const safePath = path.split("/").map(encodeURIComponent).join("/");
+      return fetch(API + safePath + "?ref=main", {
+        headers: {
+          "Authorization": "Bearer " + TOKEN,
+          "Accept": "application/vnd.github.raw+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        },
+        cache: "no-store"
+      });
+    }
+
+    function showApp() {
+      document.getElementById("login-screen").style.display = "none";
+      document.getElementById("app-screen").style.display = "block";
+    }
+
+    function showLogin(msg) {
+      document.getElementById("app-screen").style.display = "none";
+      document.getElementById("login-screen").style.display = "flex";
+      document.getElementById("login-err").textContent = msg || "";
+    }
+
+    function authFail(status) {
+      TOKEN = "";
+      localStorage.removeItem("manhwa_token");
+      showLogin(
+        status === 404
+          ? "المفتاح ما يصل للمستودع (أو library.json غير موجود). تأكد من صلاحية Contents: Read-only على manhwa-agent."
+          : "المفتاح غير صالح أو انتهت صلاحيته."
+      );
     }
 
     async function unlockApp() {
-      const val = document.getElementById("pass-input").value;
-      const h = await sha256(val);
-      if (h === PASS_HASH) {
-        sessionStorage.setItem("manhwa_auth", "1");
-        document.getElementById("login-screen").style.display = "none";
-        document.getElementById("app-screen").style.display = "block";
-        loadLibraryData();
-      } else {
-        document.getElementById("login-err").textContent = "كلمة المرور غير صحيحة!";
-      }
+      const val = document.getElementById("pass-input").value.trim();
+      const err = document.getElementById("login-err");
+      if (!val) { err.textContent = "الصق المفتاح أولاً"; return; }
+      TOKEN = val;
+      localStorage.setItem("manhwa_token", TOKEN);
+      document.getElementById("pass-input").value = "";
+      err.textContent = "";
+      showApp();
+      loadLibraryData();
     }
 
     function lockApp() {
-      sessionStorage.removeItem("manhwa_auth");
+      localStorage.removeItem("manhwa_token");
+      TOKEN = "";
       location.reload();
     }
 
-    window.addEventListener("scroll", () => {
+    window.addEventListener("scroll", function () {
       document.getElementById("scroll-top-btn").style.display = window.scrollY > 300 ? "flex" : "none";
     });
 
-    if (sessionStorage.getItem("manhwa_auth") === "1") {
-      document.getElementById("login-screen").style.display = "none";
-      document.getElementById("app-screen").style.display = "block";
+    if (TOKEN) {
+      showApp();
       loadLibraryData();
     }
 
@@ -296,20 +330,40 @@
       const area = document.getElementById("content-area");
       area.innerHTML = '<div class="loader">⏳ جاري تحميل المكتبة...</div>';
       try {
-        const res = await fetch(`${DATA_REPO_RAW}/library.json?t=${Date.now()}`);
-        if (!res.ok) throw new Error("not found");
-        libraryData = await res.json();
+        const res = await ghFetch("library.json");
+        if (res.status === 401 || res.status === 403 || res.status === 404) {
+          authFail(res.status);
+          return;
+        }
+        if (!res.ok) throw new Error("http " + res.status);
+        libraryData = JSON.parse(await res.text());
         libraryData.notifications = (libraryData.notifications || []).slice(0, 20);
         updateNotifBadge();
         renderCurrentTab();
       } catch (e) {
-        area.innerHTML = '<div class="loader">📭 المكتبة فارغة حالياً أو لم يكتمل سحب أول فصل بعد.<br>أرسل اسم المانهوا للبوت على التليكرام.</div>';
+        area.innerHTML = '<div class="loader">⚠️ تعذر تحميل المكتبة. تأكد من الإنترنت واضغط 🔄 تحديث.</div>';
+      }
+    }
+
+    async function hydrateCovers() {
+      const imgs = document.querySelectorAll("img[data-cover]");
+      for (const img of imgs) {
+        const p = img.getAttribute("data-cover");
+        if (coverCache[p]) { img.src = coverCache[p]; continue; }
+        try {
+          const r = await ghFetch(p);
+          if (!r.ok) continue;
+          const blob = new Blob([await r.arrayBuffer()], { type: "image/webp" });
+          const url = URL.createObjectURL(blob);
+          coverCache[p] = url;
+          img.src = url;
+        } catch (e) {}
       }
     }
 
     function updateNotifBadge() {
       const notifs = libraryData.notifications || [];
-      const unread = notifs.filter(n => !seenNotifIds.includes(n.id)).length;
+      const unread = notifs.filter(function (n) { return !seenNotifIds.includes(n.id); }).length;
       const badge = document.getElementById("notif-badge");
       if (unread > 0) {
         badge.textContent = unread;
@@ -327,15 +381,15 @@
       if (!notifs.length) {
         list.innerHTML = '<div class="loader">لا توجد إشعارات بعد.</div>';
       } else {
-        list.innerHTML = notifs.map(n => `
-          <div class="notif-card">
-            <div class="notif-title">${n.title}</div>
-            <div class="notif-body">${n.body}</div>
-            <div class="notif-time">🕒 ${n.time}</div>
-          </div>
-        `).join("");
+        list.innerHTML = notifs.map(function (n) {
+          return '<div class="notif-card">' +
+            '<div class="notif-title">' + esc(n.title) + '</div>' +
+            '<div class="notif-body">' + esc(n.body) + '</div>' +
+            '<div class="notif-time">🕒 ' + esc(n.time) + '</div>' +
+            '</div>';
+        }).join("");
 
-        notifs.forEach(n => {
+        notifs.forEach(function (n) {
           if (!seenNotifIds.includes(n.id)) seenNotifIds.push(n.id);
         });
         seenNotifIds = seenNotifIds.slice(-40);
@@ -351,8 +405,8 @@
 
     function switchTab(tab) {
       currentTab = tab;
-      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-      document.getElementById(`tab-${tab}`).classList.add("active");
+      document.querySelectorAll(".tab-btn").forEach(function (b) { b.classList.remove("active"); });
+      document.getElementById("tab-" + tab).classList.add("active");
       renderCurrentTab();
     }
 
@@ -364,7 +418,7 @@
     }
 
     function toggleChapters(seriesId) {
-      const el = document.getElementById(`chs-${seriesId}`);
+      const el = document.getElementById("chs-" + seriesId);
       if (el) el.classList.toggle("open");
     }
 
@@ -373,28 +427,27 @@
       const query = document.getElementById("search-input").value.trim().toLowerCase();
 
       if (currentTab === "history") {
-        const merged = [...localHistory];
-        if (!merged.length) {
+        if (!localHistory.length) {
           area.innerHTML = '<div class="loader">🕒 سجل المشاهدة فارغ حالياً.</div>';
           return;
         }
-        area.innerHTML = merged.map(h => `
-          <div class="history-item" onclick="openChapter('${h.series_id}', '${h.num_str}', '${h.series_title.replace(/'/g,"")}', '${h.chapter_title.replace(/'/g,"")}', '${h.file_path}')">
-            <div>
-              <div style="font-weight:700;margin-bottom:4px;">${h.series_title}</div>
-              <div style="font-size:0.85rem;color:var(--green);">👁️ ${h.chapter_title}</div>
-            </div>
-            <div class="ch-date">${h.watched_at}</div>
-          </div>
-        `).join("");
+        area.innerHTML = localHistory.map(function (h) {
+          return '<div class="history-item" onclick="openChapter(\'' + jsq(h.series_id) + '\', \'' + jsq(h.num_str) + '\', \'' + jsq(h.series_title) + '\', \'' + jsq(h.chapter_title) + '\', \'' + jsq(h.file_path) + '\')">' +
+            '<div>' +
+            '<div style="font-weight:700;margin-bottom:4px;">' + esc(h.series_title) + '</div>' +
+            '<div style="font-size:0.85rem;color:var(--green);">👁️ ' + esc(h.chapter_title) + '</div>' +
+            '</div>' +
+            '<div class="ch-date">' + esc(h.watched_at) + '</div>' +
+            '</div>';
+        }).join("");
         return;
       }
 
-      let list = [...(libraryData.series || [])];
-      if (query) list = list.filter(s => s.title.toLowerCase().includes(query));
-      if (currentTab === "pinned") list = list.filter(s => localPinned[s.id] || s.pinned);
+      let list = [].concat(libraryData.series || []);
+      if (query) list = list.filter(function (s) { return s.title.toLowerCase().includes(query); });
+      if (currentTab === "pinned") list = list.filter(function (s) { return localPinned[s.id] || s.pinned; });
 
-      list.sort((a, b) => {
+      list.sort(function (a, b) {
         const pa = (localPinned[a.id] || a.pinned) ? 1 : 0;
         const pb = (localPinned[b.id] || b.pinned) ? 1 : 0;
         return pb - pa;
@@ -405,78 +458,83 @@
         return;
       }
 
-      area.innerHTML = list.map(s => {
+      area.innerHTML = list.map(function (s) {
         const isPinned = localPinned[s.id] || s.pinned;
-        const coverSrc = s.cover ? `${DATA_REPO_RAW}/${s.cover}?t=${Date.now()}` : "";
         const chs = s.chapters || [];
         const isWaiting = s.status === "waiting_new";
         const statusBadge = isWaiting
-          ? `<span class="status-pill status-waiting">✅ بانتظار الفصول الجديدة (${chs.length} فصل جاهز)</span>`
-          : `<span class="status-pill status-progress">⏳ قيد التقدم في السحب والترجمة (${chs.length} فصل)</span>`;
+          ? '<span class="status-pill status-waiting">✅ بانتظار الفصول الجديدة (' + chs.length + ' فصل جاهز)</span>'
+          : '<span class="status-pill status-progress">⏳ قيد التقدم في السحب والترجمة (' + chs.length + ' فصل)</span>';
 
-        const chHtml = chs.length ? chs.map(c => {
-          const key = `${s.id}_${c.num_str}`;
+        const chHtml = chs.length ? chs.map(function (c) {
+          const key = s.id + "_" + c.num_str;
           const watched = localWatched[key] || c.watched;
-          return `
-            <div class="chapter-row" onclick="openChapter('${s.id}', '${c.num_str}', '${s.title.replace(/'/g,"")}', '${c.title.replace(/'/g,"")}', '${c.file_path}')">
-              <div class="ch-left">
-                <span class="eye-icon ${watched ? 'eye-watched' : 'eye-unwatched'}">👁️</span>
-                <span>${c.title}</span>
-                ${!watched ? '<span class="badge-new">جديد</span>' : ''}
-              </div>
-              <div class="ch-date">${c.added_at || ''}</div>
-            </div>
-          `;
+          return '<div class="chapter-row" onclick="openChapter(\'' + jsq(s.id) + '\', \'' + jsq(c.num_str) + '\', \'' + jsq(s.title) + '\', \'' + jsq(c.title) + '\', \'' + jsq(c.file_path) + '\')">' +
+            '<div class="ch-left">' +
+            '<span class="eye-icon ' + (watched ? 'eye-watched' : 'eye-unwatched') + '">👁️</span>' +
+            '<span>' + esc(c.title) + '</span>' +
+            (!watched ? '<span class="badge-new">جديد</span>' : '') +
+            '</div>' +
+            '<div class="ch-date">' + esc(c.added_at || '') + '</div>' +
+            '</div>';
         }).join("") : '<div style="padding:12px;color:var(--muted);font-size:0.85rem;">⏳ جاري سحب وترجمة الفصول...</div>';
 
-        return `
-          <div class="series-card">
-            <div class="series-header" onclick="toggleChapters('${s.id}')">
-              <div class="cover-wrap">
-                ${coverSrc ? `<img src="${coverSrc}" alt="cover" loading="lazy" />` : ''}
-                <button class="pin-btn ${isPinned ? 'pinned' : ''}" onclick="togglePin(event, '${s.id}')" title="تثبيت">★</button>
-              </div>
-              <div class="series-info">
-                <div class="series-title">${s.title}</div>
-                <div class="series-meta">آخر تحديث: ${s.updated_at || '-'}</div>
-                ${statusBadge}
-              </div>
-            </div>
-            <div class="chapters-list" id="chs-${s.id}">${chHtml}</div>
-          </div>
-        `;
+        const cached = s.cover && coverCache[s.cover] ? coverCache[s.cover] : "";
+        const coverTag = s.cover
+          ? '<img data-cover="' + esc(s.cover) + '" ' + (cached ? 'src="' + cached + '" ' : '') + 'alt="cover" />'
+          : '';
+
+        return '<div class="series-card">' +
+          '<div class="series-header" onclick="toggleChapters(\'' + jsq(s.id) + '\')">' +
+          '<div class="cover-wrap">' + coverTag +
+          '<button class="pin-btn ' + (isPinned ? 'pinned' : '') + '" onclick="togglePin(event, \'' + jsq(s.id) + '\')" title="تثبيت">★</button>' +
+          '</div>' +
+          '<div class="series-info">' +
+          '<div class="series-title">' + esc(s.title) + '</div>' +
+          '<div class="series-meta">آخر تحديث: ' + esc(s.updated_at || '-') + '</div>' +
+          statusBadge +
+          '</div>' +
+          '</div>' +
+          '<div class="chapters-list" id="chs-' + esc(s.id) + '">' + chHtml + '</div>' +
+          '</div>';
       }).join("");
+
+      hydrateCovers();
     }
 
     async function openChapter(seriesId, numStr, seriesTitle, chapterTitle, filePath) {
       const modal = document.getElementById("reader-modal");
       const pagesDiv = document.getElementById("reader-pages");
-      document.getElementById("reader-title").textContent = `${seriesTitle} — ${chapterTitle}`;
+      document.getElementById("reader-title").textContent = seriesTitle + " — " + chapterTitle;
       pagesDiv.innerHTML = '<div class="loader">⏳ جاري فتح الفصل...</div>';
       modal.style.display = "flex";
 
-      const key = `${seriesId}_${numStr}`;
+      const key = seriesId + "_" + numStr;
       localWatched[key] = true;
       localStorage.setItem("manhwa_watched", JSON.stringify(localWatched));
 
       const nowStr = new Date().toLocaleString("ar-IQ", {
         year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
       });
-      localHistory = localHistory.filter(h => !(h.series_id === seriesId && h.num_str === numStr));
-      localHistory.unshift({ series_id: seriesId, num_str: numStr, series_title: seriesTitle, chapter_title: chapterTitle, file_path: filePath, watched_at: nowStr });
+      localHistory = localHistory.filter(function (h) { return !(h.series_id === seriesId && h.num_str === numStr); });
+      localHistory.unshift({
+        series_id: seriesId, num_str: numStr, series_title: seriesTitle,
+        chapter_title: chapterTitle, file_path: filePath, watched_at: nowStr
+      });
       if (localHistory.length > 100) localHistory.pop();
       localStorage.setItem("manhwa_history", JSON.stringify(localHistory));
       renderCurrentTab();
 
       try {
-        const res = await fetch(`${DATA_REPO_RAW}/${filePath}?t=${Date.now()}`);
-        const blob = await res.blob();
-        const zip = await JSZip.loadAsync(blob);
-        const names = Object.keys(zip.files).filter(n => !zip.files[n].dir).sort();
+        const res = await ghFetch(filePath);
+        if (res.status === 401 || res.status === 403) { closeReader(); authFail(res.status); return; }
+        if (!res.ok) throw new Error("http " + res.status);
+        const zip = await JSZip.loadAsync(await res.arrayBuffer());
+        const names = Object.keys(zip.files).filter(function (n) { return !zip.files[n].dir; }).sort();
         pagesDiv.innerHTML = "";
         for (const name of names) {
-          const imgBlob = await zip.files[name].async("blob");
-          const url = URL.createObjectURL(imgBlob);
+          const buf = await zip.files[name].async("arraybuffer");
+          const url = URL.createObjectURL(new Blob([buf], { type: "image/webp" }));
           const img = document.createElement("img");
           img.src = url;
           img.loading = "lazy";
