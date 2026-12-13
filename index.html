@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#121212" />
+  <title>مكتبتي الخاصة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    :root {
+      --bg: #121212;
+      --card: #181818;
+      --card-hover: #202020;
+      --border: #2a2a2a;
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --red: #ef4444;
+      --red-badge: #dc2626;
+      --green: #22c55e;
+      --gold: #facc15;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 70px; }
+
+    /* Lock Screen */
+    .lock-screen {
+      position: fixed; inset: 0; background: #0d0d0d; z-index: 9999;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .lock-box {
+      width: 100%; max-width: 390px; background: #181818; border: 1px solid #2c2c2c;
+      border-radius: 16px; padding: 24px; text-align: center; box-shadow: 0 12px 35px rgba(0,0,0,0.6);
+    }
+    .lock-box h2 { font-size: 20px; margin-bottom: 6px; }
+    .lock-box p { font-size: 13px; color: var(--muted); margin-bottom: 18px; }
+    .inp {
+      width: 100%; background: #101010; border: 1px solid #333; color: #fff;
+      padding: 12px 14px; border-radius: 10px; font-size: 14px; margin-bottom: 12px; outline: none;
+    }
+    .inp:focus { border-color: var(--red); }
+    .btn-primary {
+      width: 100%; background: var(--red-badge); color: #fff; border: none;
+      padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer;
+    }
+    .btn-primary:active { opacity: 0.85; }
+    .err-msg { color: #f87171; font-size: 13px; margin-top: 10px; min-height: 18px; }
+
+    /* Header & Search */
+    header {
+      position: sticky; top: 0; z-index: 100; background: rgba(18,18,18,0.95);
+      backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); padding: 12px 14px;
+    }
+    .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .brand { font-size: 17px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+    .icon-btn {
+      background: #222; border: 1px solid #333; color: #e4e4e7; padding: 6px 10px;
+      border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .search-wrap { position: relative; margin-bottom: 10px; }
+    .search-inp {
+      width: 100%; background: #1c1c1e; border: 1px solid #2e2e32; color: #fff;
+      padding: 9px 36px 9px 12px; border-radius: 10px; font-size: 14px; outline: none;
+    }
+    .search-inp:focus { border-color: #52525b; }
+    .search-ico { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+
+    .tabs { display: flex; gap: 6px; }
+    .tab {
+      flex: 1; text-align: center; padding: 7px 4px; border-radius: 8px; font-size: 13px;
+      font-weight: 700; background: #1c1c1e; color: var(--muted); border: 1px solid transparent; cursor: pointer;
+    }
+    .tab.active { background: #27272a; color: #fff; border-color: #3f3f46; }
+
+    /* Container & Manhwa Cards (Matching Screenshot) */
+    .container { max-width: 680px; margin: 0 auto; padding: 8px 12px; }
+    .manhwa-card {
+      display: flex; flex-direction: row; align-items: flex-start; gap: 14px;
+      padding: 14px 4px; border-bottom: 1px solid var(--border);
+    }
+    .cover-wrap {
+      position: relative; width: 108px; min-width: 108px; height: 152px;
+      border-radius: 8px; overflow: hidden; background: #222; border: 1px solid #2f2f2f;
+    }
+    .cover-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .cover-fallback {
+      width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+      text-align: center; padding: 8px; font-size: 12px; color: var(--muted); font-weight: 700;
+      background: linear-gradient(145deg, #232326, #161618);
+    }
+    .star-btn {
+      position: absolute; top: 6px; right: 6px; width: 28px; height: 28px;
+      border-radius: 50%; background: rgba(0,0,0,0.68); border: 1px solid rgba(255,255,255,0.15);
+      display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 15px;
+    }
+    .star-btn.pinned { color: var(--gold); border-color: var(--gold); }
+    .star-btn.unpinned { color: #d4d4d8; }
+
+    .info-col { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+    .title-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px; }
+    .series-title {
+      font-size: 15.5px; font-weight: 800; color: #fff;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: auto; text-align: right;
+    }
+    .all-ch-btn {
+      background: #232326; color: #d4d4d8; border: 1px solid #343438; border-radius: 6px;
+      padding: 2px 8px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+
+    .ch-list { display: flex; flex-direction: column; gap: 9px; }
+    .ch-row {
+      display: flex; align-items: center; justify-content: flex-end; gap: 10px;
+      padding: 4px 6px; border-radius: 7px; cursor: pointer; transition: background 0.15s;
+    }
+    .ch-row:active { background: #242428; }
+    .badge-new {
+      background: var(--red-badge); color: #fff; font-size: 11px; font-weight: 800;
+      padding: 1px 8px; border-radius: 4px; letter-spacing: 0.2px;
+    }
+    .ch-label { font-size: 14px; font-weight: 700; color: #e4e4e7; }
+    .eye-icon { width: 18px; height: 18px; flex-shrink: 0; }
+    .eye-unwatched { color: var(--red); }
+    .eye-watched { color: var(--green); }
+
+    /* History List */
+    .hist-item {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px 14px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .hist-title { font-size: 14.5px; font-weight: 800; color: #fff; }
+    .hist-sub { font-size: 12.5px; color: var(--green); font-weight: 700; margin-top: 2px; }
+    .hist-time { font-size: 11.5px; color: var(--muted); margin-top: 2px; direction: ltr; text-align: right; }
+
+    /* Modals (All Chapters & Reader) */
+    .modal {
+      position: fixed; inset: 0; background: #101010; z-index: 500;
+      display: none; flex-direction: column;
+    }
+    .modal.open { display: flex; }
+    .modal-head {
+      background: #181818; border-bottom: 1px solid var(--border); padding: 12px 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .modal-body { flex: 1; overflow-y: auto; padding: 12px; }
+    .reader-pages { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; }
+    .reader-pages img { width: 100%; height: auto; display: block; }
+
+    /* Scroll Top Button (Matching Screenshot) */
+    .scroll-top {
+      position: fixed; bottom: 18px; right: 18px; width: 40px; height: 40px;
+      border-radius: 8px; background: var(--red-badge); color: #fff; border: none;
+      font-size: 18px; font-weight: 800; cursor: pointer; z-index: 200;
+      box-shadow: 0 4px 14px rgba(220, 38, 38, 0.45);
+    }
+    .empty-state { text-align: center; padding: 50px 20px; color: var(--muted); font-size: 14px; line-height: 1.8; }
+    .loader { text-align: center; padding: 35px; color: var(--muted); font-size: 14px; }
+  </style>
+</head>
+<body>
+
+  <!-- Private Lock Screen -->
+  <div id="lockScreen" class="lock-screen">
+    <div class="lock-box">
+      <div style="font-size:34px;margin-bottom:8px;">🔒</div>
+      <h2 id="lockTitle">المكتبة الخاصة مقفلة</h2>
+      <p id="lockDesc">أدخل رمز الحماية الخاص بك للوصول إلى سجل المشاهدة والفصول</p>
+      <input id="pinInput" class="inp" type="password" inputmode="numeric" placeholder="رمز الدخول السري (PIN)" />
+      <input id="tokenInput" class="inp" type="password" placeholder="مفتاح GitHub (github_pat_...)" style="display:none;" />
+      <button id="unlockBtn" class="btn-primary" onclick="handleUnlock()">فتح المكتبة</button>
+      <div id="lockErr" class="err-msg"></div>
+      <div style="margin-top:14px;">
+        <button onclick="resetSetup()" style="background:none;border:none;color:#71717a;font-size:12px;cursor:pointer;text-decoration:underline;">إعادة ضبط المفتاح / الرمز</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App -->
+  <header>
+    <div class="top-bar">
+      <div class="brand">📚 مكتبتي الخاصة</div>
+      <div style="display:flex;gap:6px;">
+        <button class="icon-btn" onclick="syncLibrary(true)">🔄 تحديث</button>
+        <button class="icon-btn" onclick="lockNow()">🔒 قفل</button>
+      </div>
+    </div>
+    <div class="search-wrap">
+      <span class="search-ico">🔍</span>
+      <input id="searchInput" class="search-inp" type="text" placeholder="ابحث عن اسم المانهوا..." oninput="renderUI()" />
+    </div>
+    <div class="tabs">
+      <div id="tab-all" class="tab active" onclick="switchTab('all')">الكل</div>
+      <div id="tab-pinned" class="tab" onclick="switchTab('pinned')">المثبتة ★</div>
+      <div id="tab-history" class="tab" onclick="switchTab('history')">سجل المشاهدة 🕒</div>
+    </div>
+  </header>
+
+  <main id="mainContent" class="container">
+    <div class="loader">جاري تحميل مكتبتك المشفرة...</div>
+  </main>
+
+  <button class="scroll-top" onclick="window.scrollTo({top:0,behavior:'smooth'})">↑</button>
+
+  <!-- All Chapters Modal -->
+  <div id="chaptersModal" class="modal">
+    <div class="modal-head">
+      <div id="modalSeriesTitle" style="font-weight:800;font-size:15px;">كل الفصول</div>
+      <button class="icon-btn" onclick="closeModal('chaptersModal')">✕ إغلاق</button>
+    </div>
+    <div id="modalChaptersList" class="modal-body container"></div>
+  </div>
+
+  <!-- Chapter Reader Modal -->
+  <div id="readerModal" class="modal">
+    <div class="modal-head">
+      <div id="readerTitle" style="font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">قراءة الفصل</div>
+      <button class="icon-btn" onclick="closeReader()">✕ رجوع</button>
+    </div>
+    <div id="readerBody" class="modal-body" style="padding:0;background:#000;">
+      <div id="readerStatus" class="loader">جاري فك ضغط وتحميل صفحات WebP...</div>
+      <div id="readerPages" class="reader-pages"></div>
+    </div>
+  </div>
+
+<script>
+  const OWNER = "OfflineIQQ";
+  const REPO = "manhwa-agent";
+  const API_BASE = `https://api.github.com/repos/${OWNER}/${REPO}`;
+
+  let currentTab = "all";
+  let libraryData = { series: [], history: [] };
+  let coverCache = {};
+  let activeReaderUrls = [];
+
+  const EYE_RED_SVG = `<svg class="eye-icon eye-unwatched" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>`;
+  const EYE_GREEN_SVG = `<svg class="eye-icon eye-watched" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
+
+  function initLock() {
+    const savedToken = localStorage.getItem("mh_token");
+    const savedPin = localStorage.getItem("mh_pin");
+    if (!savedToken || !savedPin) {
+      document.getElementById("lockTitle").textContent = "إعداد الحماية لأول مرة";
+      document.getElementById("lockDesc").textContent = "اختر رمز دخول سري والصق مفتاح GitHub الخاص بك";
+      document.getElementById("tokenInput").style.display = "block";
+      document.getElementById("unlockBtn").textContent = "حفظ وفتح المكتبة";
+    } else {
+      document.getElementById("lockTitle").textContent = "المكتبة الخاصة مقفلة";
+      document.getElementById("lockDesc").textContent = "أدخل رمز الدخول السري لفتح مكتبتك";
+      document.getElementById("tokenInput").style.display = "none";
+      document.getElementById("unlockBtn").textContent = "دخول";
+    }
+  }
+
+  function resetSetup() {
+    localStorage.removeItem("mh_token");
+    localStorage.removeItem("mh_pin");
+    initLock();
+  }
+
+  function lockNow() {
+    document.getElementById("pinInput").value = "";
+    document.getElementById("lockErr").textContent = "";
+    initLock();
+    document.getElementById("lockScreen").style.display = "flex";
+  }
+
+  async function handleUnlock() {
+    const pin = document.getElementById("pinInput").value.trim();
+    const errEl = document.getElementById("lockErr");
+    errEl.textContent = "";
+
+    const savedToken = localStorage.getItem("mh_token");
+    const savedPin = localStorage.getItem("mh_pin");
+
+    if (!savedToken || !savedPin) {
+      const tok = document.getElementById("tokenInput").value.trim();
+      if (pin.length < 4) { errEl.textContent = "اكتب رمز دخول من 4 أرقام على الأقل."; return; }
+      if (!tok.startsWith("ghp_") && !tok.startsWith("github_pat_")) { errEl.textContent = "تأكد من لصق مفتاح GitHub الصحيح."; return; }
+      localStorage.setItem("mh_pin", pin);
+      localStorage.setItem("mh_token", tok);
+    } else {
+      if (pin !== savedPin) { errEl.textContent = "رمز الدخول غير صحيح!"; return; }
+    }
+
+    document.getElementById("lockScreen").style.display = "none";
+    await syncLibrary(false);
+  }
+
+  function getHeaders(raw = false) {
+    const tok = localStorage.getItem("mh_token");
+    return {
+      "Authorization": `Bearer ${tok}`,
+      "Accept": raw ? "application/vnd.github.raw" : "application/vnd.github+json"
+    };
+  }
+
+  function decodeBase64Utf8(b64) {
+    const binStr = atob(b64.replace(/\n/g, ""));
+    const bytes = Uint8Array.from(binStr, c => c.charCodeAt(0));
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+
+  function encodeBase64Utf8(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = "";
+    bytes.forEach(b => bin += String.fromCharCode(b));
+    return btoa(bin);
+  }
+
+  async function syncLibrary(showLoading) {
+    const main = document.getElementById("mainContent");
+    if (showLoading) main.innerHTML = `<div class="loader">جاري مزامنة الفصول والأغلفة...</div>`;
+    try {
+      const res = await fetch(`${API_BASE}/contents/library.json?t=${Date.now()}`, { headers: getHeaders() });
+      if (res.status === 404) {
+        libraryData = { series: [], history: [] };
+        renderUI();
+        return;
+      }
+      if (!res.ok) throw new Error("تأكد من صلاحية مفتاح GitHub");
+      const data = await res.json();
+      libraryData = JSON.parse(decodeBase64Utf8(data.content));
+      libraryData.series = libraryData.series || [];
+      libraryData.history = libraryData.history || [];
+      renderUI();
+    } catch (e) {
+      main.innerHTML = `<div class="empty-state">⚠️ تعذر الاتصال بالمكتبة الخاصة.<br>${e.message}</div>`;
+    }
+  }
+
+  async function saveLibraryRemote(mutatorFn) {
+    try {
+      const res = await fetch(`${API_BASE}/contents/library.json?t=${Date.now()}`, { headers: getHeaders() });
+      let sha = undefined;
+      let latest = { series: [], history: [] };
+      if (res.ok) {
+        const d = await res.json();
+        sha = d.sha;
+        latest = JSON.parse(decodeBase64Utf8(d.content));
+      }
+      mutatorFn(latest);
+      libraryData = latest;
+      renderUI();
+
+      const body = {
+        message: "Update watch state from reader",
+        content: encodeBase64Utf8(JSON.stringify(latest, null, 2)),
+        ...(sha ? { sha } : {})
+      };
+      await fetch(`${API_BASE}/contents/library.json`, {
+        method: "PUT",
+        headers: { ...getHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  async function loadCoverBlob(coverPath, imgId) {
+    if (!coverPath) return;
+    if (coverCache[coverPath]) {
+      const el = document.getElementById(imgId);
+      if (el) { el.src = coverCache[coverPath]; el.style.display = "block"; }
+      return;
+    }
+    try {
+      const res = await fetch(`${API_BASE}/contents/${coverPath}`, { headers: getHeaders(true) });
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      coverCache[coverPath] = url;
+      const el = document.getElementById(imgId);
+      if (el) { el.src = url; el.style.display = "block"; }
+    } catch (_) {}
+  }
+
+  function switchTab(tab) {
+    currentTab = tab;
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    document.getElementById(`tab-${tab}`).classList.add("active");
+    renderUI();
+  }
+
+  function togglePin(seriesId, ev) {
+    ev.stopPropagation();
+    saveLibraryRemote(lib => {
+      const item = (lib.series || []).find(s => s.id === seriesId);
+      if (item) item.pinned = !item.pinned;
+    });
+  }
+
+  function renderUI() {
+    const main = document.getElementById("mainContent");
+    const q = document.getElementById("searchInput").value.trim().toLowerCase();
+
+    if (currentTab === "history") {
+      const hist = (libraryData.history || []).filter(h =>
+        !q || (h.title && h.title.toLowerCase().includes(q)) || (h.chapter_title && h.chapter_title.toLowerCase().includes(q))
+      );
+      if (!hist.length) {
+        main.innerHTML = `<div class="empty-state">🕒 سجل المشاهدة فارغ حالياً.<br>أي فصل تفتحه هنا راح ينحفظ اسمه ووقت مشاهدته تلقائياً.</div>`;
+        return;
+      }
+      main.innerHTML = hist.map(h => `
+        <div class="hist-item" onclick="openChapterById('${h.series_id}', '${h.num_str}')">
+          <div>
+            <div class="hist-title">📖 ${h.title}</div>
+            <div class="hist-sub">✓ تمت مشاهدة: ${h.chapter_title}</div>
+            <div class="hist-time">🕒 ${h.watched_at}</div>
+          </div>
+          <span style="color:#a1a1aa;font-size:18px;">‹</span>
+        </div>
+      `).join("");
+      return;
+    }
+
+    let list = [...(libraryData.series || [])];
+    if (currentTab === "pinned") list = list.filter(s => s.pinned);
+    if (q) list = list.filter(s => s.title.toLowerCase().includes(q));
+
+    // Pinned first, then most recently updated
+    list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+
+    if (!list.length) {
+      main.innerHTML = `<div class="empty-state">📭 لا توجد مانهوات مطابقة حالياً.<br>أرسل للبوت بالتليكرام:<br><b>اسم المانهوا: ...</b><br><b>الموقع المستهدف: ...</b></div>`;
+      return;
+    }
+
+    main.innerHTML = list.map((s, idx) => {
+      const chs = [...(s.chapters || [])].sort((a, b) => b.num - a.num);
+      const previewChs = chs.slice(0, 3);
+      const imgId = `cov_${s.id}_${idx}`;
+
+      const chHtml = previewChs.length ? previewChs.map((c, cIdx) => `
+        <div class="ch-row" onclick="openChapter('${s.id}', '${c.num_str}')">
+          ${(!c.watched && cIdx === 0) ? `<span class="badge-new">جديد</span>` : ``}
+          <span class="ch-label">الفصل رقم ${c.num_str}</span>
+          ${c.watched ? EYE_GREEN_SVG : EYE_RED_SVG}
+        </div>
+      `).join("") : `<div style="font-size:12.5px;color:#71717a;text-align:left;">⏳ جاري سحب وترجمة الفصل 1...</div>`;
+
+      setTimeout(() => loadCoverBlob(s.cover, imgId), 10);
+
+      return `
+        <div class="manhwa-card">
+          <div class="cover-wrap" onclick="openAllChapters('${s.id}')">
+            <img id="${imgId}" style="display:none;" alt="" />
+            <div class="cover-fallback">${s.title}</div>
+            <div class="star-btn ${s.pinned ? 'pinned' : 'unpinned'}" onclick="togglePin('${s.id}', event)" title="تثبيت">
+              ${s.pinned ? '★' : '☆'}
+            </div>
+          </div>
+          <div class="info-col">
+            <div class="title-row">
+              <div class="series-title" onclick="openAllChapters('${s.id}')">${s.pinned ? '★ ' : ''}${s.title}</div>
+              ${chs.length > 0 ? `<button class="all-ch-btn" onclick="openAllChapters('${s.id}')">الكل (${chs.length})</button>` : ``}
+            </div>
+            <div class="ch-list">${chHtml}</div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function openAllChapters(seriesId) {
+    const s = (libraryData.series || []).find(x => x.id === seriesId);
+    if (!s) return;
+    document.getElementById("modalSeriesTitle").textContent = s.title;
+    const chs = [...(s.chapters || [])].sort((a, b) => a.num - b.num); // من 1 إلى آخر فصل
+    const box = document.getElementById("modalChaptersList");
+    if (!chs.length) {
+      box.innerHTML = `<div class="empty-state">لم يكتمل رفع أي فصل بعد.</div>`;
+    } else {
+      box.innerHTML = chs.map(c => `
+        <div class="hist-item" style="cursor:pointer;" onclick="closeModal('chaptersModal'); openChapter('${s.id}', '${c.num_str}')">
+          <div style="display:flex;align-items:center;gap:10px;">
+            ${c.watched ? EYE_GREEN_SVG : EYE_RED_SVG}
+            <div>
+              <div class="ch-label">الفصل رقم ${c.num_str}</div>
+              ${c.watched_at ? `<div class="hist-time">شوهد في: ${c.watched_at}</div>` : `<div style="font-size:11px;color:#ef4444;">غير مشاهد</div>`}
+            </div>
+          </div>
+          ${!c.watched ? `<span class="badge-new">جديد</span>` : `<span style="color:#22c55e;font-size:12px;font-weight:700;">تمت المشاهدة</span>`}
+        </div>
+      `).join("");
+    }
+    document.getElementById("chaptersModal").classList.add("open");
+  }
+
+  function closeModal(id) {
+    document.getElementById(id).classList.remove("open");
+  }
+
+  function closeReader() {
+    closeModal("readerModal");
+    activeReaderUrls.forEach(u => URL.revokeObjectURL(u));
+    activeReaderUrls = [];
+    document.getElementById("readerPages").innerHTML = "";
+  }
+
+  function openChapterById(seriesId, numStr) {
+    openChapter(seriesId, numStr);
+  }
+
+  function getBaghdadTimeStr() {
+    const now = new Date(Date.now() + 3 * 3600 * 1000);
+    return now.toISOString().replace("T", " ").slice(0, 16) + " (بغداد)";
+  }
+
+  async function openChapter(seriesId, numStr) {
+    const s = (libraryData.series || []).find(x => x.id === seriesId);
+    if (!s) return;
+    const ch = (s.chapters || []).find(c => String(c.num_str) === String(numStr));
+    if (!ch) return;
+
+    document.getElementById("readerTitle").textContent = `${s.title} - الفصل رقم ${ch.num_str}`;
+    const statusEl = document.getElementById("readerStatus");
+    const pagesEl = document.getElementById("readerPages");
+    statusEl.style.display = "block";
+    statusEl.textContent = "⏳ جاري فك التشفير وتحميل صفحات الفصل...";
+    pagesEl.innerHTML = "";
+    document.getElementById("readerModal").classList.add("open");
+
+    // Mark as watched (Red Eye -> Green Eye) & Add to History immediately
+    const watchTime = getBaghdadTimeStr();
+    saveLibraryRemote(lib => {
+      const targetS = (lib.series || []).find(x => x.id === seriesId);
+      if (targetS) {
+        const targetC = (targetS.chapters || []).find(c => String(c.num_str) === String(numStr));
+        if (targetC) {
+          targetC.watched = true;
+          targetC.watched_at = watchTime;
+        }
+      }
+      lib.history = lib.history || [];
+      lib.history.unshift({
+        series_id: seriesId,
+        title: s.title,
+        chapter_title: `الفصل رقم ${ch.num_str}`,
+        num_str: ch.num_str,
+        watched_at: watchTime
+      });
+      if (lib.history.length > 200) lib.history = lib.history.slice(0, 200);
+    });
+
+    if (!ch.asset_id) {
+      statusEl.textContent = "✅ تم تسجيل المشاهدة. هذا الفصل متوفر كملف CBZ في قناتك الخاصة بالتليكرام.";
+      return;
+    }
+
+    try {
+      const tok = localStorage.getItem("mh_token");
+      const resp = await fetch(`${API_BASE}/releases/assets/${ch.asset_id}`, {
+        headers: { "Authorization": `Bearer ${tok}`, "Accept": "application/octet-stream" }
+      });
+      if (!resp.ok) throw new Error("تعذر تحميل ملف الفصل");
+      const buf = await resp.arrayBuffer();
+      const zip = await JSZip.loadAsync(buf);
+      const names = Object.keys(zip.files).filter(n => !zip.files[n].dir).sort();
+
+      statusEl.style.display = "none";
+      for (const name of names) {
+        const blob = await zip.files[name].async("blob");
+        const url = URL.createObjectURL(blob);
+        activeReaderUrls.push(url);
+        const img = document.createElement("img");
+        img.src = url;
+        img.loading = "lazy";
+        pagesEl.appendChild(img);
+      }
+    } catch (e) {
+      statusEl.textContent = "⚠️ تعذر فتح الصفحات مباشرة، يمكنك قراءة الملف من قناتك بالتليكرام.";
+    }
+  }
+
+  initLock();
+</script>
+</body>
+</html>
