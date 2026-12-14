@@ -184,7 +184,39 @@
       background: var(--primary); color: #fff; font-size: 1.1rem; display: none;
       align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,0.5); z-index: 50;
     }
-  </style>
+  
+.series-num {
+  display: inline-block;
+  background: rgba(59, 130, 246, 0.18);
+  color: #60a5fa;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  border-radius: 6px;
+  padding: 1px 7px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  margin-left: 6px;
+  direction: ltr;
+}
+.notif-card { position: relative; padding-left: 40px; }
+.notif-del-btn {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.notif-del-btn:hover { background: rgba(239, 68, 68, 0.3); }
+</style>
 </head>
 <body>
 
@@ -362,7 +394,7 @@
     }
 
     function updateNotifBadge() {
-      const notifs = libraryData.notifications || [];
+      const notifs = getActiveNotifs();
       const unread = notifs.filter(function (n) { return !seenNotifIds.includes(n.id); }).length;
       const badge = document.getElementById("notif-badge");
       if (unread > 0) {
@@ -373,16 +405,34 @@
       }
     }
 
-    function openNotifications() {
+    let dismissedNotifIds = JSON.parse(localStorage.getItem("manhwa_dismissed_notifs") || "[]");
+function getActiveNotifs() {
+  return (libraryData.notifications || []).filter(function (n) {
+    return !dismissedNotifIds.includes(String(n.id));
+  });
+}
+function deleteNotification(e, id) {
+  if (e) e.stopPropagation();
+  const sid = String(id);
+  if (!dismissedNotifIds.includes(sid)) {
+    dismissedNotifIds.push(sid);
+    dismissedNotifIds = dismissedNotifIds.slice(-100);
+    localStorage.setItem("manhwa_dismissed_notifs", JSON.stringify(dismissedNotifIds));
+  }
+  updateNotifBadge();
+  openNotifications();
+}
+
+function openNotifications() {
       const modal = document.getElementById("notif-modal");
       const list = document.getElementById("notif-list");
-      const notifs = (libraryData.notifications || []).slice(0, 20);
+      const notifs = getActiveNotifs().slice(0, 20);
 
       if (!notifs.length) {
         list.innerHTML = '<div class="loader">لا توجد إشعارات بعد.</div>';
       } else {
         list.innerHTML = notifs.map(function (n) {
-          return '<div class="notif-card">' +
+          return '<div class="notif-card">' + '<button class="notif-del-btn" onclick="deleteNotification(event, \'' + jsq(String(n.id)) + '\')" title="حذف الإشعار">✕</button>' +
             '<div class="notif-title">' + esc(n.title) + '</div>' +
             '<div class="notif-body">' + esc(n.body) + '</div>' +
             '<div class="notif-time">🕒 ' + esc(n.time) + '</div>' +
@@ -443,7 +493,7 @@
         return;
       }
 
-      let list = [].concat(libraryData.series || []);
+      let list = (libraryData.series || []).map(function (item, idx) { item._num = item.num || (idx + 1); return item; });
       if (query) list = list.filter(function (s) { return s.title.toLowerCase().includes(query); });
       if (currentTab === "pinned") list = list.filter(function (s) { return localPinned[s.id] || s.pinned; });
 
@@ -490,7 +540,7 @@
           '<button class="pin-btn ' + (isPinned ? 'pinned' : '') + '" onclick="togglePin(event, \'' + jsq(s.id) + '\')" title="تثبيت">★</button>' +
           '</div>' +
           '<div class="series-info">' +
-          '<div class="series-title">' + esc(s.title) + '</div>' +
+          '<div class="series-title"><span class="series-num">#' + s._num + '</span>' + esc(s.title) + '</div>' +
           '<div class="series-meta">آخر تحديث: ' + esc(s.updated_at || '-') + '</div>' +
           statusBadge +
           '</div>' +
@@ -551,4 +601,4 @@
     }
   </script>
 </body>
-</html>
+  </html>
