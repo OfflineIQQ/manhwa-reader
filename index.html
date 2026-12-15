@@ -216,6 +216,34 @@
   justify-content: center;
 }
 .notif-del-btn:hover { background: rgba(239, 68, 68, 0.3); }
+
+#reader-modal { padding: 0 !important; background: #000 !important; }
+#reader-modal .reader-bar {
+  position: fixed !important;
+  top: 0; left: 0; right: 0;
+  z-index: 9999;
+  background: rgba(13, 15, 20, 0.88) !important;
+  backdrop-filter: blur(8px);
+  transition: transform 0.25s ease, opacity 0.25s ease;
+}
+#reader-modal.bar-hidden .reader-bar {
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+}
+#reader-pages {
+  padding: 0 !important;
+  margin: 0 auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+#reader-pages img {
+  display: block;
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto !important;
+  border-radius: 0 !important;
+}
 </style>
 </head>
 <body>
@@ -595,10 +623,43 @@ function openNotifications() {
       }
     }
 
-    function closeReader() {
+    
+function toggleReaderBar(forceShow) {
+  const m = document.getElementById("reader-modal");
+  if (!m) return;
+  if (forceShow === true) m.classList.remove("bar-hidden");
+  else if (forceShow === false) m.classList.add("bar-hidden");
+  else m.classList.toggle("bar-hidden");
+}
+(function () {
+  const rp = document.getElementById("reader-pages");
+  const rm = document.getElementById("reader-modal");
+  if (rp) rp.addEventListener("click", function () { toggleReaderBar(); });
+  let lastY = 0;
+  if (rm) {
+    rm.addEventListener("scroll", function () {
+      const y = rm.scrollTop;
+      if (y > lastY + 25) toggleReaderBar(false);
+      lastY = y;
+    }, { passive: true });
+    new MutationObserver(function () {
+      const visible = getComputedStyle(rm).display !== "none";
+      if (visible && !rm.dataset.fsOpen) {
+        rm.dataset.fsOpen = "1";
+        rm.classList.remove("bar-hidden");
+        if (rm.requestFullscreen) rm.requestFullscreen().catch(function(){});
+        setTimeout(function(){ toggleReaderBar(false); }, 2200);
+      } else if (!visible && rm.dataset.fsOpen) {
+        delete rm.dataset.fsOpen;
+        if (document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      }
+    }).observe(rm, { attributes: true, attributeFilter: ["style", "class"] });
+  }
+})();
+function closeReader() {
       document.getElementById("reader-modal").style.display = "none";
       document.getElementById("reader-pages").innerHTML = "";
     }
   </script>
 </body>
-  </html>
+</html>
