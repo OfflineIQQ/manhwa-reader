@@ -244,6 +244,41 @@
   margin: 0 auto !important;
   border-radius: 0 !important;
 }
+
+#reader-bottom-nav {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 26px 16px 56px;
+  background: #000;
+}
+.nav-ch-btn {
+  flex: 1;
+  padding: 14px 12px;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid #2a3142;
+  background: #161b26;
+  color: #e2e8f0;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.nav-ch-btn.primary {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+.nav-ch-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.nav-ch-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
 </style>
 </head>
 <body>
@@ -296,7 +331,10 @@
     <div class="reader-bar">
       <button class="btn-sm" onclick="closeReader()">✕ إغلاق</button>
       <span id="reader-title" style="font-size:0.9rem;font-weight:700;"></span>
-      <span style="width:60px;"></span>
+      <div style="display:flex;gap:6px;align-items:center;">
+      <button id="top-prev-btn" class="btn-sm" onclick="navigateChapter(-1)" style="padding:5px 10px;font-size:0.78rem;">السابق</button>
+      <button id="top-next-btn" class="btn-sm" onclick="navigateChapter(1)" style="padding:5px 10px;font-size:0.78rem;background:#2563eb;color:#fff;border:none;">التالي</button>
+    </div>
     </div>
     <div class="reader-pages" id="reader-pages"></div>
   </div>
@@ -601,6 +639,8 @@ function openNotifications() {
       });
       if (localHistory.length > 100) localHistory.pop();
       localStorage.setItem("manhwa_history", JSON.stringify(localHistory));
+  window._activeRead = { seriesId: String(seriesId), numStr: String(numStr), seriesTitle: seriesTitle, chapterTitle: chapterTitle, filePath: filePath };
+  updateReaderNavUI();
       renderCurrentTab();
 
       try {
@@ -658,8 +698,9 @@ function toggleReaderBar(forceShow) {
 })();
 function closeReader() {
       document.getElementById("reader-modal").style.display = "none";
-      document.getElementById("reader-pages").innerHTML = "";
+      document.querySelectorAll("#reader-pages img").forEach(function (im) { if (im.src && im.src.indexOf("blob:") === 0) URL.revokeObjectURL(im.src); });
+  document.getElementById("reader-pages").innerHTML = "";
     }
   </script>
 </body>
-</html>
+  </html>
