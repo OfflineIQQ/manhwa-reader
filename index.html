@@ -618,12 +618,72 @@ function openNotifications() {
       hydrateCovers();
     }
 
+    window._zipCache = window._zipCache || {};
+    window._zipCacheOrder = window._zipCacheOrder || [];
+
+    function _putZipCache(path, buf) {
+      if (!path || !buf) return;
+      if (!window._zipCache[path]) {
+        window._zipCacheOrder.push(path);
+        while (window._zipCacheOrder.length > 4) {
+          const oldPath = window._zipCacheOrder.shift();
+          delete window._zipCache[oldPath];
+        }
+      }
+      window._zipCache[path] = buf;
+    }
+
+    async function _fetchChapterBuffer(filePath) {
+      if (window._zipCache[filePath]) return window._zipCache[filePath];
+      const encodedPath = filePath.split("/").map(encodeURIComponent).join("/");
+      const rawUrl = "https://raw.githubusercontent.com/" + REPO + "/main/" + encodedPath;
+      const ctrl = new AbortController();
+      const timer = setTimeout(function () { ctrl.abort(); }, 18000);
+      try {
+        const opts = { signal: ctrl.signal };
+        if (TOKEN) opts.headers = { Authorization: "token " + TOKEN };
+        const rawRes = await fetch(rawUrl, opts);
+        clearTimeout(timer);
+        if (rawRes.ok) {
+          const buf = await rawRes.arrayBuffer();
+          _putZipCache(filePath, buf);
+          return buf;
+        }
+      } catch (_) {
+        clearTimeout(timer);
+      }
+      const res = await ghFetch(filePath);
+      if (res.status === 401 || res.status === 403) {
+        const err = new Error("AUTH_" + res.status);
+        err.authStatus = res.status;
+        throw err;
+      }
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const buf = await res.arrayBuffer();
+      _putZipCache(filePath, buf);
+      return buf;
+    }
+
+    function _preloadNextChapter() {
+      setTimeout(function () {
+        if (typeof getChapterNeighbors !== "function") return;
+        const nb = getChapterNeighbors();
+        if (nb && nb.next && nb.next.file_path && !window._zipCache[nb.next.file_path]) {
+          _fetchChapterBuffer(nb.next.file_path).catch(function () {});
+        }
+      }, 1200);
+    }
+
     async function openChapter(seriesId, numStr, seriesTitle, chapterTitle, filePath) {
       const modal = document.getElementById("reader-modal");
       const pagesDiv = document.getElementById("reader-pages");
+      const loadId = Date.now();
+      window._currentLoadId = loadId;
+
       document.getElementById("reader-title").textContent = seriesTitle + " — " + chapterTitle;
-      pagesDiv.innerHTML = '<div class="loader">⏳ جاري فتح الفصل...</div>';
+      pagesDiv.innerHTML = '<div class="loader">⚡ جاري تحميل الفصل...</div>';
       modal.style.display = "flex";
+      modal.scrollTop = 0;
 
       const key = seriesId + "_" + numStr;
       localWatched[key] = true;
@@ -639,31 +699,63 @@ function openNotifications() {
       });
       if (localHistory.length > 100) localHistory.pop();
       localStorage.setItem("manhwa_history", JSON.stringify(localHistory));
-  window._activeRead = { seriesId: String(seriesId), numStr: String(numStr), seriesTitle: seriesTitle, chapterTitle: chapterTitle, filePath: filePath };
-  updateReaderNavUI();
+
+      window._activeRead = {
+        seriesId: String(seriesId),
+        numStr: String(numStr),
+        seriesTitle: seriesTitle,
+        chapterTitle: chapterTitle,
+        filePath: filePath
+      };
+      if (typeof updateReaderNavUI === "function") updateReaderNavUI();
       renderCurrentTab();
 
       try {
-        const res = await ghFetch(filePath);
-        if (res.status === 401 || res.status === 403) { closeReader(); authFail(res.status); return; }
-        if (!res.ok) throw new Error("http " + res.status);
-        const zip = await JSZip.loadAsync(await res.arrayBuffer());
+        const zipBuf = await _fetchChapterBuffer(filePath);
+        if (window._currentLoadId !== loadId) return;
+
+        const zip = await JSZip.loadAsync(zipBuf);
         const names = Object.keys(zip.files).filter(function (n) { return !zip.files[n].dir; }).sort();
+        if (!names.length) throw new Error("EMPTY_ZIP");
+
         pagesDiv.innerHTML = "";
-        for (const name of names) {
-          const buf = await zip.files[name].async("arraybuffer");
-          const url = URL.createObjectURL(new Blob([buf], { type: "image/webp" }));
-          const img = document.createElement("img");
-          img.src = url;
-          img.loading = "lazy";
-          pagesDiv.appendChild(img);
+        const BATCH = 4;
+        for (let i = 0; i < names.length; i += BATCH) {
+          if (window._currentLoadId !== loadId) return;
+          const slice = names.slice(i, i + BATCH);
+          const blobs = await Promise.all(slice.map(function (name) {
+            return zip.files[name].async("arraybuffer").then(function (b) {
+              return URL.createObjectURL(new Blob([b], { type: "image/webp" }));
+            });
+          }));
+          if (window._currentLoadId !== loadId) return;
+          const frag = document.createDocumentFragment();
+          for (const url of blobs) {
+            const img = document.createElement("img");
+            img.src = url;
+            img.decoding = "async";
+            frag.appendChild(img);
+          }
+          pagesDiv.appendChild(frag);
         }
+
+        if (typeof renderBottomChapterNav === "function") renderBottomChapterNav();
+        if (typeof restoreChapterScroll === "function") restoreChapterScroll();
+        _preloadNextChapter();
       } catch (e) {
-        pagesDiv.innerHTML = '<div class="loader">⚠️ تعذر تحميل صفحات الفصل، تأكد من اتصال الإنترنت.</div>';
+        if (e && e.authStatus) {
+          closeReader();
+          authFail(e.authStatus);
+          return;
+        }
+        pagesDiv.innerHTML =
+          '<div class="loader" style="flex-direction:column;gap:12px;">' +
+          '<div>⚠️ تعذر تحميل صفحات الفصل (' + (e && e.message ? e.message : "خطأ شبكة") + ')</div>' +
+          '<button class="btn-sm" onclick="openChapter(\'' + jsq(seriesId) + '\',\'' + jsq(numStr) + '\',\'' + jsq(seriesTitle) + '\',\'' + jsq(chapterTitle) + '\',\'' + jsq(filePath) + '\')" style="background:#2563eb;color:#fff;padding:8px 16px;">🔄 إعادة المحاولة</button>' +
+          '</div>';
       }
     }
 
-    
 function toggleReaderBar(forceShow) {
   const m = document.getElementById("reader-modal");
   if (!m) return;
