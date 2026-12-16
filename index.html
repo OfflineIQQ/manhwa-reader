@@ -331,9 +331,9 @@
     <div class="reader-bar">
       <button class="btn-sm" onclick="closeReader()">✕ إغلاق</button>
       <span id="reader-title" style="font-size:0.9rem;font-weight:700;"></span>
-      <div style="display:flex;gap:6px;align-items:center;">
-      <button id="top-prev-btn" class="btn-sm" onclick="navigateChapter(-1)" style="padding:5px 10px;font-size:0.78rem;">السابق</button>
-      <button id="top-next-btn" class="btn-sm" onclick="navigateChapter(1)" style="padding:5px 10px;font-size:0.78rem;background:#2563eb;color:#fff;border:none;">التالي</button>
+      <div onclick="event.stopPropagation()" style="display:flex;gap:8px;align-items:center;position:relative;z-index:10001;">
+      <button type="button" id="top-prev-btn" class="btn-sm" onclick="event.stopPropagation();navigateChapter(-1)" style="padding:6px 12px;font-size:0.82rem;touch-action:manipulation;cursor:pointer;">السابق</button>
+      <button type="button" id="top-next-btn" class="btn-sm" onclick="event.stopPropagation();navigateChapter(1)" style="padding:6px 12px;font-size:0.82rem;background:#2563eb;color:#fff;border:none;touch-action:manipulation;cursor:pointer;">التالي</button>
     </div>
     </div>
     <div class="reader-pages" id="reader-pages"></div>
@@ -788,6 +788,105 @@ function toggleReaderBar(forceShow) {
     }).observe(rm, { attributes: true, attributeFilter: ["style", "class"] });
   }
 })();
+function getChapterNeighbors() {
+  if (!window._activeRead || !libraryData || !Array.isArray(libraryData.series)) return { prev: null, next: null, series: null };
+  const s = libraryData.series.find(function (x) { return String(x.id) === String(window._activeRead.seriesId); });
+  if (!s || !Array.isArray(s.chapters) || !s.chapters.length) return { prev: null, next: null, series: s || null };
+  const sorted = s.chapters.slice().sort(function (a, b) {
+    const na = parseFloat(a.num_str != null ? a.num_str : a.num);
+    const nb = parseFloat(b.num_str != null ? b.num_str : b.num);
+    return (isNaN(na) ? 0 : na) - (isNaN(nb) ? 0 : nb);
+  });
+  const idx = sorted.findIndex(function (c) {
+    const cn = String(c.num_str != null ? c.num_str : c.num);
+    return cn === String(window._activeRead.numStr);
+  });
+  return {
+    series: s,
+    prev: idx > 0 ? sorted[idx - 1] : null,
+    next: (idx >= 0 && idx < sorted.length - 1) ? sorted[idx + 1] : null
+  };
+}
+
+function updateReaderNavUI() {
+  const nb = getChapterNeighbors();
+  const tp = document.getElementById("top-prev-btn");
+  const tn = document.getElementById("top-next-btn");
+  if (tp) tp.disabled = !nb.prev;
+  if (tn) tn.disabled = !nb.next;
+}
+
+function renderBottomChapterNav() {
+  const pagesDiv = document.getElementById("reader-pages");
+  if (!pagesDiv) return;
+  const oldNav = document.getElementById("reader-bottom-nav");
+  if (oldNav) oldNav.remove();
+  const nb = getChapterNeighbors();
+  const wrap = document.createElement("div");
+  wrap.id = "reader-bottom-nav";
+  wrap.onclick = function (e) { e.stopPropagation(); };
+
+  const prevBtn = document.createElement("button");
+  prevBtn.type = "button";
+  prevBtn.className = "nav-ch-btn";
+  prevBtn.disabled = !nb.prev;
+  const pNum = nb.prev ? (nb.prev.num_str != null ? nb.prev.num_str : nb.prev.num) : "";
+  prevBtn.textContent = nb.prev ? ("➡️ الفصل السابق (" + pNum + ")") : "➡️ لا يوجد فصل سابق";
+  prevBtn.onclick = function (e) { e.stopPropagation(); navigateChapter(-1); };
+
+  const nextBtn = document.createElement("button");
+  nextBtn.type = "button";
+  nextBtn.className = "nav-ch-btn primary";
+  nextBtn.disabled = !nb.next;
+  const nNum = nb.next ? (nb.next.num_str != null ? nb.next.num_str : nb.next.num) : "";
+  nextBtn.textContent = nb.next ? ("الفصل التالي (" + nNum + ") ⬅️") : "وصلت لآخر فصل متوفر";
+  nextBtn.onclick = function (e) { e.stopPropagation(); navigateChapter(1); };
+
+  wrap.appendChild(prevBtn);
+  wrap.appendChild(nextBtn);
+  pagesDiv.appendChild(wrap);
+  updateReaderNavUI();
+}
+
+function navigateChapter(delta) {
+  const nb = getChapterNeighbors();
+  const target = delta > 0 ? nb.next : nb.prev;
+  if (!target || !nb.series) return;
+  document.querySelectorAll("#reader-pages img").forEach(function (im) {
+    if (im.src && im.src.indexOf("blob:") === 0) URL.revokeObjectURL(im.src);
+  });
+  const rm = document.getElementById("reader-modal");
+  if (rm) rm.scrollTop = 0;
+  const tNum = String(target.num_str != null ? target.num_str : target.num);
+  const chTitle = target.title || ("الفصل " + tNum);
+  openChapter(nb.series.id, tNum, nb.series.title, chTitle, target.file_path);
+}
+window.navigateChapter = navigateChapter;
+
+function restoreChapterScroll() {
+  if (!window._activeRead) return;
+  const key = "scroll_" + window._activeRead.seriesId + "_" + window._activeRead.numStr;
+  const saved = parseInt(localStorage.getItem(key) || "0", 10);
+  const rm = document.getElementById("reader-modal");
+  if (rm && saved > 120) {
+    setTimeout(function () { rm.scrollTop = saved; }, 250);
+  }
+}
+
+(function () {
+  const rm = document.getElementById("reader-modal");
+  if (!rm) return;
+  let saveTimer = null;
+  rm.addEventListener("scroll", function () {
+    if (!window._activeRead || getComputedStyle(rm).display === "none") return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      const key = "scroll_" + window._activeRead.seriesId + "_" + window._activeRead.numStr;
+      localStorage.setItem(key, String(Math.round(rm.scrollTop)));
+    }, 400);
+  }, { passive: true });
+})();
+
 function closeReader() {
       document.getElementById("reader-modal").style.display = "none";
       document.querySelectorAll("#reader-pages img").forEach(function (im) { if (im.src && im.src.indexOf("blob:") === 0) URL.revokeObjectURL(im.src); });
@@ -795,4 +894,4 @@ function closeReader() {
     }
   </script>
 </body>
-  </html>
+</html>
